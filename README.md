@@ -15,6 +15,13 @@ longer the client session lasts without re-minting.
 $token = Get-TrevorismRefreshToken 
 claude mcp add --transport http trevorism https://mcp.project.trevorism.com/mcp --header "Authorization: Bearer $token"
 ```
+
+## Log access
+
+`read_gcloud_logs` reads Cloud Logging with this server's own Google identity, so only platform operators can
+see or call it: root-tenant admins, and root-tenant identities whose id is listed under `mcp.log-readers` in
+`application.yml`. The `whoami` tool shows an identity's id.
+
 ## Build, test, deploy
 
 ```bash

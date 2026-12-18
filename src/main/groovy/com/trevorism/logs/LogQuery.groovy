@@ -33,13 +33,14 @@ class LogQuery {
         return this
     }
 
-    static boolean isValidProject(String id) {
-        return id != null && id.matches(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/)
+    static boolean isTrevorismProject(String id) {
+        return id != null && id.matches(/^trevorism(-[a-z0-9]{1,20})?$/)
     }
 
     Map toRequest() {
-        if (!isValidProject(project)) {
-            throw new IllegalArgumentException("Invalid GCP project id: '${project}'")
+        if (!isTrevorismProject(project)) {
+            throw new IllegalArgumentException(
+                    "Not a Trevorism GCP project: '${project}'. Use 'trevorism' or 'trevorism-<category>'.")
         }
         return [
                 resourceNames: ["projects/${project}".toString()],

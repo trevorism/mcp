@@ -1,6 +1,7 @@
 package com.trevorism.mcp
 
 import com.trevorism.auth.ClaimsInspector
+import com.trevorism.auth.LogAccessPolicy
 import com.trevorism.client.PassThroughClient
 import com.trevorism.logs.CloudLoggingClient
 import com.trevorism.logs.LogQuery
@@ -12,6 +13,8 @@ import com.trevorism.service.SpecHarvester
 import org.junit.jupiter.api.Test
 
 class TrevorismMcpServerTest {
+
+    private static final Map OPERATOR = [subject: "agent", id: "42", role: "user", permissions: "CRE", tenant: null]
 
     private static ServiceRegistry stubRegistry(List<ServiceEntry> entries) {
         new ServiceRegistry() {
@@ -64,6 +67,24 @@ class TrevorismMcpServerTest {
         }
     }
 
+    private static ClaimsInspector inspectorFor(Map claims) {
+        new ClaimsInspector() {
+            @Override
+            Map inspect(String accessToken) {
+                claims + [accessToken: accessToken]
+            }
+        }
+    }
+
+    private static ClaimsInspector undecodableInspector() {
+        new ClaimsInspector() {
+            @Override
+            Map inspect(String accessToken) {
+                throw new IllegalArgumentException("bad token")
+            }
+        }
+    }
+
     private static CloudLoggingClient recordingLogs(List<LogQuery> queries, Map result = [count: 0, entries: []]) {
         new CloudLoggingClient(null) {
             @Override
@@ -83,8 +104,19 @@ class TrevorismMcpServerTest {
 
     private static TrevorismMcpServer server(ServiceRegistry r, SpecHarvester h, PassThroughClient p,
                                              CloudLoggingClient logs = recordingLogs([]),
-                                             ServiceLocator locator = stubLocator(null)) {
-        new TrevorismMcpServer(r, h, p, new CuratedToolRegistry(p), stubInspector(), logs, locator)
+                                             ServiceLocator locator = stubLocator(null),
+                                             ClaimsInspector inspector = stubInspector()) {
+        new TrevorismMcpServer(r, h, p, new CuratedToolRegistry(p), inspector, logs, locator,
+                new LogAccessPolicy([OPERATOR.id as String]))
+    }
+
+    private static TrevorismMcpServer logServer(ClaimsInspector inspector, CloudLoggingClient logs = recordingLogs([]),
+                                                ServiceLocator locator = stubLocator(null)) {
+        server(stubRegistry([]), stubHarvester([:]), recordingPassThrough([]), logs, locator, inspector)
+    }
+
+    private static List<String> toolNames(TrevorismMcpServer s) {
+        s.handle([jsonrpc: "2.0", id: 2, method: "tools/list"], "Bearer t").result.tools.collect { it.name }
     }
 
     @Test
@@ -113,13 +145,20 @@ class TrevorismMcpServerTest {
 
     @Test
     void testToolsListHasMetaAndCuratedTools() {
-        def s = server(stubRegistry([]), stubHarvester([:]), recordingPassThrough([]))
-        def names = s.handle([jsonrpc: "2.0", id: 2, method: "tools/list"], "Bearer t").result.tools.collect { it.name }
+        def names = toolNames(logServer(inspectorFor(OPERATOR)))
         assert names.containsAll(["list_trevorism_services", "describe_service", "whoami", "ping_service",
                                   "call_trevorism_api", "read_gcloud_logs"])
         assert names.containsAll(["get_object", "create_object", "list_lists", "get_list", "get_list_content",
                                   "run_test_suite", "register_test_suite"])
         assert names.size() == 17
+    }
+
+    @Test
+    void testToolsListHidesReadLogsFromNonOperators() {
+        def names = toolNames(server(stubRegistry([]), stubHarvester([:]), recordingPassThrough([])))
+        assert !names.contains("read_gcloud_logs")
+        assert names.contains("call_trevorism_api")
+        assert names.size() == 16
     }
 
     @Test
@@ -217,7 +256,7 @@ class TrevorismMcpServerTest {
     @Test
     void testReadLogsResolvesServiceToProjectAndModule() {
         List<LogQuery> queries = []
-        def s = server(stubRegistry([]), stubHarvester([:]), recordingPassThrough([]),
+        def s = logServer(inspectorFor(OPERATOR),
                 recordingLogs(queries, [project: "trevorism-data", count: 1, entries: [[message: "boom"]]]),
                 stubLocator([project: "trevorism-data", module: "event"]))
         Map response = s.handle([
@@ -234,7 +273,7 @@ class TrevorismMcpServerTest {
     @Test
     void testReadLogsPrefersExplicitProjectOverService() {
         List<LogQuery> queries = []
-        def s = server(stubRegistry([]), stubHarvester([:]), recordingPassThrough([]), recordingLogs(queries),
+        def s = logServer(inspectorFor(OPERATOR), recordingLogs(queries),
                 stubLocator([project: "trevorism-data", module: "event"]))
         s.handle([
                 jsonrpc: "2.0", id: 41, method: "tools/call",
@@ -246,7 +285,7 @@ class TrevorismMcpServerTest {
 
     @Test
     void testReadLogsWithoutProjectOrServiceIsError() {
-        def s = server(stubRegistry([]), stubHarvester([:]), recordingPassThrough([]))
+        def s = logServer(inspectorFor(OPERATOR))
         Map response = s.handle([
                 jsonrpc: "2.0", id: 42, method: "tools/call",
                 params : [name: "read_gcloud_logs", arguments: [:]]], "tok")
@@ -256,8 +295,7 @@ class TrevorismMcpServerTest {
 
     @Test
     void testReadLogsUnresolvableServiceIsError() {
-        def s = server(stubRegistry([]), stubHarvester([:]), recordingPassThrough([]),
-                recordingLogs([]), stubLocator(null))
+        def s = logServer(inspectorFor(OPERATOR), recordingLogs([]), stubLocator(null))
         Map response = s.handle([
                 jsonrpc: "2.0", id: 43, method: "tools/call",
                 params : [name: "read_gcloud_logs", arguments: [service: "nope"]]], "tok")
@@ -271,12 +309,60 @@ class TrevorismMcpServerTest {
             @Override
             Map read(LogQuery query) { throw new IllegalStateException("Cloud Logging denied access") }
         }
-        def s = server(stubRegistry([]), stubHarvester([:]), recordingPassThrough([]), failing, stubLocator(null))
+        def s = logServer(inspectorFor(OPERATOR), failing, stubLocator(null))
         Map response = s.handle([
                 jsonrpc: "2.0", id: 44, method: "tools/call",
                 params : [name: "read_gcloud_logs", arguments: [project: "trevorism-data"]]], "tok")
         assert response.result.isError == true
         assert response.result.content[0].text.contains("denied access")
+    }
+
+    private static Map readLogsAs(ClaimsInspector inspector, List<LogQuery> queries) {
+        def s = logServer(inspector, recordingLogs(queries), stubLocator([project: "trevorism-data", module: "event"]))
+        return s.handle([
+                jsonrpc: "2.0", id: 45, method: "tools/call",
+                params : [name: "read_gcloud_logs", arguments: [service: "event"]]], "tok").result as Map
+    }
+
+    @Test
+    void testReadLogsIsRefusedForTenantCallers() {
+        List<LogQuery> queries = []
+        Map result = readLogsAs(stubInspector(), queries)
+        assert result.isError == true
+        assert result.content[0].text.contains("limited to platform operators")
+        assert queries.isEmpty()
+    }
+
+    @Test
+    void testReadLogsIsRefusedForRootUsersOutsideTheAllowlist() {
+        List<LogQuery> queries = []
+        Map result = readLogsAs(inspectorFor([subject: "someone", id: "7", role: "user", tenant: null]), queries)
+        assert result.isError == true
+        assert queries.isEmpty()
+    }
+
+    @Test
+    void testReadLogsIsRefusedForAnAllowlistedIdInsideATenant() {
+        List<LogQuery> queries = []
+        Map result = readLogsAs(inspectorFor(OPERATOR + [tenant: "t1"]), queries)
+        assert result.isError == true
+        assert queries.isEmpty()
+    }
+
+    @Test
+    void testReadLogsIsRefusedWhenTheTokenCannotBeDecoded() {
+        List<LogQuery> queries = []
+        Map result = readLogsAs(undecodableInspector(), queries)
+        assert result.isError == true
+        assert queries.isEmpty()
+    }
+
+    @Test
+    void testReadLogsIsAllowedForRootAdmins() {
+        List<LogQuery> queries = []
+        Map result = readLogsAs(inspectorFor([subject: "trevor", id: "1", role: "admin", tenant: null]), queries)
+        assert result.isError == false
+        assert queries[0].project == "trevorism-data"
     }
 
     @Test

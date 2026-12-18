@@ -18,7 +18,7 @@ class McpControllerTest {
     }
 
     private static TrevorismMcpServer echoServer(List<String> seenTokens) {
-        new TrevorismMcpServer(null, null, null, null, null, null, null) {
+        new TrevorismMcpServer(null, null, null, null, null, null, null, null) {
             @Override
             Map handle(Map request, String accessToken) {
                 seenTokens << accessToken
