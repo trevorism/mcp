@@ -19,3 +19,7 @@ netty:
   default:
     allocator:
       max-order: 3
+mcp:
+  log-readers:
+    - "4856675479584768"
+    - "4797601056555008"

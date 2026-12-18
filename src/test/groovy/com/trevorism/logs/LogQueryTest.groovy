@@ -79,13 +79,18 @@ class LogQueryTest {
     }
 
     @Test
-    void testProjectValidation() {
-        assert LogQuery.isValidProject("trevorism-data")
-        assert !LogQuery.isValidProject(null)
-        assert !LogQuery.isValidProject("Trevorism")
-        assert !LogQuery.isValidProject("../../etc")
-        assert !LogQuery.isValidProject("proj/locations/x")
-        assert shouldFail { query([project: "bad id"]).toRequest() }.message.contains("Invalid GCP project id")
+    void testOnlyTrevorismProjectsAreAccepted() {
+        assert LogQuery.isTrevorismProject("trevorism")
+        assert LogQuery.isTrevorismProject("trevorism-data")
+        assert !LogQuery.isTrevorismProject(null)
+        assert !LogQuery.isTrevorismProject("Trevorism")
+        assert !LogQuery.isTrevorismProject("trevorism-")
+        assert !LogQuery.isTrevorismProject("trevorism-data-extra")
+        assert !LogQuery.isTrevorismProject("someone-elses-project")
+        assert !LogQuery.isTrevorismProject("../../etc")
+        assert !LogQuery.isTrevorismProject("proj/locations/x")
+        assert shouldFail { query([project: "someone-elses-project"]).toRequest() }.message
+                .contains("Not a Trevorism GCP project")
     }
 
     private static Exception shouldFail(Closure closure) {

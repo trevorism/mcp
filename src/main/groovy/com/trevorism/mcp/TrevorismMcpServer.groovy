@@ -2,6 +2,7 @@ package com.trevorism.mcp
 
 import com.trevorism.AppVersion
 import com.trevorism.auth.ClaimsInspector
+import com.trevorism.auth.LogAccessPolicy
 import com.trevorism.client.PassThroughClient
 import com.trevorism.logs.CloudLoggingClient
 import com.trevorism.logs.LogQuery
@@ -33,6 +34,7 @@ class TrevorismMcpServer {
     private static final Set<String> SUPPORTED_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"].toSet()
     private static final List<String> PING_PATHS = ["/ping", "/api/ping"]
     private static final int MAX_FAILURE_DETAIL = 200
+    private static final String READ_LOGS = "read_gcloud_logs"
 
     private final ServiceRegistry registry
     private final SpecHarvester specHarvester
@@ -41,11 +43,12 @@ class TrevorismMcpServer {
     private final ClaimsInspector claimsInspector
     private final CloudLoggingClient loggingClient
     private final ServiceLocator serviceLocator
+    private final LogAccessPolicy logAccessPolicy
 
     TrevorismMcpServer(ServiceRegistry registry, SpecHarvester specHarvester,
                        PassThroughClient passThroughClient, CuratedToolRegistry curatedTools,
                        ClaimsInspector claimsInspector, CloudLoggingClient loggingClient,
-                       ServiceLocator serviceLocator) {
+                       ServiceLocator serviceLocator, LogAccessPolicy logAccessPolicy) {
         this.registry = registry
         this.specHarvester = specHarvester
         this.passThroughClient = passThroughClient
@@ -53,6 +56,7 @@ class TrevorismMcpServer {
         this.claimsInspector = claimsInspector
         this.loggingClient = loggingClient
         this.serviceLocator = serviceLocator
+        this.logAccessPolicy = logAccessPolicy
     }
 
     Map handle(Map request, String accessToken) {
@@ -69,7 +73,7 @@ class TrevorismMcpServer {
                 case "ping":
                     return result(id, [:])
                 case "tools/list":
-                    return result(id, [tools: toolDefinitions() + curatedTools.toolDefinitions()])
+                    return result(id, [tools: visibleToolDefinitions(accessToken) + curatedTools.toolDefinitions()])
                 case "tools/call":
                     return result(id, callTool(request.params as Map, accessToken))
                 default:
@@ -146,7 +150,7 @@ class TrevorismMcpServer {
                         annotations: [title: "Call Trevorism API", readOnlyHint: false, destructiveHint: true, openWorldHint: true]
                 ],
                 [
-                        name       : "read_gcloud_logs",
+                        name       : READ_LOGS,
                         description: "Read Google Cloud Logging entries for a deployed Trevorism service. " +
                                 "Give 'service' (a Trevorism service name, whose GCP project and App Engine " +
                                 "module are resolved for you), or 'project' plus optionally 'module'. " +
@@ -156,7 +160,8 @@ class TrevorismMcpServer {
                                               service : [type       : "string",
                                                          description: "Trevorism service name, e.g. 'event' or 'mcp'"],
                                               project : [type       : "string",
-                                                         description: "GCP project id, e.g. 'trevorism-data'. " +
+                                                         description: "Trevorism GCP project id: 'trevorism' or " +
+                                                                 "'trevorism-<category>', e.g. 'trevorism-data'. " +
                                                                  "Overrides the one derived from 'service'."],
                                               module  : [type       : "string",
                                                          description: "App Engine service (module) id; 'default' for a " +
@@ -176,9 +181,28 @@ class TrevorismMcpServer {
         ]
     }
 
+    private List<Map> visibleToolDefinitions(String accessToken) {
+        boolean canReadLogs = logAccessPolicy.canReadLogs(callerClaims(accessToken))
+        return toolDefinitions().findAll { canReadLogs || it.name != READ_LOGS }
+    }
+
+    private Map callerClaims(String accessToken) {
+        try {
+            return claimsInspector.inspect(accessToken)
+        } catch (Exception ignored) {
+            return [:]
+        }
+    }
+
+    private static String describeCaller(Map caller) {
+        "${caller.subject ?: 'unknown'} (id ${caller.id ?: '-'}, role ${caller.role ?: '-'}, tenant ${caller.tenant ?: 'root'})"
+    }
+
     private Map callTool(Map params, String bearer) {
         String name = params?.name
         Map args = (params?.arguments ?: [:]) as Map
+        Map caller = callerClaims(bearer)
+        log.info("Tool ${name} called by ${describeCaller(caller)}")
         if (curatedTools.handles(name)) {
             return curatedTools.call(name, args, bearer)
         }
@@ -199,7 +223,11 @@ class TrevorismMcpServer {
             case "call_trevorism_api":
                 String url = "${args.baseUrl}${args.path}"
                 return passThroughClient.callApi((args.method ?: "GET") as String, url, toJsonBody(args.body), bearer)
-            case "read_gcloud_logs":
+            case READ_LOGS:
+                if (!logAccessPolicy.canReadLogs(caller)) {
+                    log.warn("Refused ${READ_LOGS} for ${describeCaller(caller)}")
+                    return PassThroughClient.toolError("${READ_LOGS} is limited to platform operators.")
+                }
                 return readLogs(args, bearer)
             default:
                 return PassThroughClient.toolError("Unknown tool: ${name}")
