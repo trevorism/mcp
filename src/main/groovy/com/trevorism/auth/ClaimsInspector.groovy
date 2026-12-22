@@ -1,26 +1,25 @@
 package com.trevorism.auth
 
 import com.trevorism.ClaimProperties
-import com.trevorism.ClaimsProvider
-import com.trevorism.micronaut.PropertiesBean
+import com.trevorism.TokenVerifier
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 
 @Singleton
 class ClaimsInspector {
 
-    private PropertiesBean propertiesProvider
+    private TokenVerifier tokenVerifier
 
     @Inject
-    ClaimsInspector(PropertiesBean propertiesProvider) {
-        this.propertiesProvider = propertiesProvider
+    ClaimsInspector(TokenVerifier tokenVerifier) {
+        this.tokenVerifier = tokenVerifier
     }
 
     protected ClaimsInspector() {}
 
     boolean isValid(String accessToken) {
         try {
-            ClaimsProvider.getClaims(accessToken, signingKey())
+            tokenVerifier.verify(accessToken)
             return true
         } catch (Exception ignored) {
             return false
@@ -28,7 +27,7 @@ class ClaimsInspector {
     }
 
     Map inspect(String accessToken) {
-        ClaimProperties claims = ClaimsProvider.getClaims(accessToken, signingKey())
+        ClaimProperties claims = tokenVerifier.verify(accessToken)
         return [
                 subject    : claims.subject,
                 id         : claims.id,
@@ -39,9 +38,5 @@ class ClaimsInspector {
                 audience   : claims.audience as List,
                 issuer     : claims.issuer
         ]
-    }
-
-    protected String signingKey() {
-        propertiesProvider.getProperty("signingKey")
     }
 }
