@@ -17,6 +17,10 @@ Feature: MCP endpoint
     When a request with a forged bearer token is sent to the mcp endpoint
     Then the request is rejected
 
+  Scenario: Requests with unrecognized basic credentials are rejected
+    When a request with unrecognized basic credentials is sent to the mcp endpoint
+    Then the request is rejected
+
   Scenario: Google cloud logs are readable for a deployed service
     When an authenticated request reads the gcloud logs for the mcp service
     Then log entries are returned without error
