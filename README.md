@@ -8,11 +8,22 @@ The Trevorism MCP server
 
 ## Client setup
 
-Mint a user refresh token, then register the server. The longer the refresh token TTL, the
-longer the client session lasts without re-minting.
+Agents sign in with a username and password. The server exchanges them with auth for an access token and caches it for
+13 minutes, so the session never needs re-minting. Use a dedicated account with a long random password: changing the
+password or deactivating the account cuts off access within 15 minutes. Claude Code stores the header in its config,
+so treat that file as a secret.
 
 ```powershell
-$token = Get-TrevorismRefreshToken 
+$credential = Get-Credential agent
+$pair = "$($credential.UserName):$($credential.GetNetworkCredential().Password)"
+$basic = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pair))
+claude mcp add --transport http trevorism https://mcp.project.trevorism.com/mcp --header "Authorization: Basic $basic"
+```
+
+For a short interactive session, register a user refresh token instead. It lasts a day.
+
+```powershell
+$token = Get-TrevorismRefreshToken
 claude mcp add --transport http trevorism https://mcp.project.trevorism.com/mcp --header "Authorization: Bearer $token"
 ```
 

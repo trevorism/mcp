@@ -47,7 +47,7 @@ class McpController {
         if (!accessToken) {
             return HttpResponse.unauthorized().body([
                     jsonrpc: "2.0", id: request?.id,
-                    error  : [code: -32001, message: "Missing or invalid Authorization bearer token"]])
+                    error  : [code: -32001, message: "Missing or invalid Authorization header"]])
         }
         Map response = server.handle(request, accessToken)
         return response == null ? HttpResponse.accepted() : HttpResponse.ok(response)

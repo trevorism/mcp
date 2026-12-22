@@ -1,6 +1,7 @@
 package com.trevorism.gcloud
 
 import com.trevorism.http.JsonHttpClient
+import com.trevorism.http.util.InvalidRequestException
 import com.trevorism.https.AppClientSecureHttpClient
 import com.trevorism.https.SecureHttpClient
 import io.cucumber.groovy.EN
@@ -63,6 +64,17 @@ When(/a request with a forged bearer token is sent to the mcp endpoint/) { ->
         rejected = false
     } catch (Exception ignored) {
         rejected = true
+    }
+}
+
+When(/a request with unrecognized basic credentials is sent to the mcp endpoint/) { ->
+    String pair = "nobody-${UUID.randomUUID()}:not-a-password"
+    try {
+        new JsonHttpClient().post(MCP_URL, '{"jsonrpc":"2.0","id":7,"method":"tools/list"}',
+                ["Authorization": "Basic " + pair.bytes.encodeBase64().toString()])
+        rejected = false
+    } catch (InvalidRequestException e) {
+        rejected = e.statusCode == 401
     }
 }
 
