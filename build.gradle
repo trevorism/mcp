@@ -25,7 +25,7 @@ buildscript {
 plugins {
     id("groovy")
     id("com.gradleup.shadow") version "9.6.1"
-    id("io.micronaut.application") version "5.0.2"
+    id("io.micronaut.application") version "5.1.0"
     id("jacoco")
 }
 
@@ -45,6 +45,10 @@ repositories {
 }
 
 dependencies {
+    constraints {
+        implementation 'com.google.code.gson:gson:2.15.0'
+    }
+
     annotationProcessor("io.micronaut.validation:micronaut-validation-processor")
 
     implementation("io.micronaut.groovy:micronaut-runtime-groovy")
@@ -61,12 +65,12 @@ dependencies {
 
     runtimeOnly("ch.qos.logback:logback-classic")
 
-    implementation('com.trevorism:micronaut-utility-beans:3.0.0')
-    implementation('com.google.auth:google-auth-library-oauth2-http:1.54.0')
+    implementation('com.trevorism:micronaut-utility-beans:3.0.1')
+    implementation('com.google.auth:google-auth-library-oauth2-http:1.61.0')
 
     testImplementation 'com.trevorism:test-result-events:0.3.0'
     acceptanceImplementation 'io.cucumber:cucumber-groovy:6.10.4'
-    acceptanceImplementation 'com.google.code.gson:gson:2.14.0'
+    acceptanceImplementation 'com.google.code.gson:gson:2.15.0'
 }
 
 application {
