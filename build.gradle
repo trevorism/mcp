@@ -65,7 +65,7 @@ dependencies {
 
     runtimeOnly("ch.qos.logback:logback-classic")
 
-    implementation('com.trevorism:micronaut-utility-beans:3.0.2')
+    implementation('com.trevorism:micronaut-utility-beans:3.0.3')
     implementation('com.google.auth:google-auth-library-oauth2-http:1.61.0')
 
     testImplementation 'com.trevorism:test-result-events:0.3.0'
