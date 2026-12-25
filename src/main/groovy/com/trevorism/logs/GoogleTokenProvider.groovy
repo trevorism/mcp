@@ -1,10 +1,12 @@
 package com.trevorism.logs
 
 import com.google.auth.oauth2.GoogleCredentials
+import groovy.transform.TypeChecked
 import jakarta.inject.Singleton
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+@TypeChecked
 @Singleton
 class GoogleTokenProvider {
 
