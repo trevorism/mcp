@@ -1,6 +1,7 @@
 package com.trevorism.service
 
 import com.trevorism.http.JsonHttpClient
+import groovy.transform.TypeChecked
 import jakarta.inject.Singleton
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -17,6 +18,7 @@ import java.util.regex.Pattern
  * reference -> fetch that YAML -> summarize {title, version, operations:[{method, path, summary, markedSecure}]}.
  * Cached per base URL with a TTL.
  */
+@TypeChecked
 @Singleton
 class SpecHarvester {
 
